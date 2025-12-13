@@ -1,0 +1,76 @@
+#!/opt/pwn.college/python
+
+import unittest
+import sys
+sys.path.append("/challenge")
+
+import modify_me
+
+
+class TestLeakyConfig(unittest.TestCase):
+    def test_extract_master_key_matches_config(self):
+        """
+        Basic sanity check: extract_master_key should return exactly
+        the same value as the hidden _master_key for a fresh config.
+        """
+        cfg = modify_me.LeakyConfig()
+        recovered = modify_me.extract_master_key(cfg)
+
+        # Make sure we got a string back
+        self.assertIsInstance(recovered, str)
+
+        # And that it matches what the config is actually storing
+        self.assertEqual(recovered, cfg._master_key)
+
+    def test_extract_master_key_not_hardcoded(self):
+        """
+        This test tries to catch simple hardcoding.
+
+        It temporarily patches LeakyConfig.__init__ so that it uses
+        a DIFFERENT secret than the default in modify_me.py, then
+        calls solve(). If the student's solution just returns the
+        original hardcoded secret string, this test will fail.
+        """
+        original_init = modify_me.LeakyConfig.__init__
+
+        def patched_init(self):
+            # Different from the default in modify_me.py
+            self._master_key = "C0D3SAFE{not_the_original_secret}"
+
+        try:
+            # Monkeypatch the __init__ to use a new secret
+            modify_me.LeakyConfig.__init__ = patched_init
+
+            recovered = modify_me.solve()
+            self.assertEqual(recovered, "C0D3SAFE{not_the_original_secret}")
+        finally:
+            # Restore the original __init__ so we don't break anything else
+            modify_me.LeakyConfig.__init__ = original_init
+
+
+# Taken from https://stackoverflow.com/questions/13550039/how-to-use-python-unit-tests-in-self-contained-program
+def run_tests(test_case):
+    case = unittest.TestLoader().loadTestsFromTestCase(test_case)
+    result = unittest.TestResult()
+    case(result)
+    if result.wasSuccessful():
+        print("{0}/{0} tests passed!".format(result.testsRun))
+        return True
+
+    else:
+        print("{0}/{1} tests failed!".format(len(result.failures), result.testsRun))
+        for test, err in result.failures + result.errors:
+            print("===================")
+            print(test)
+            print(err)
+
+        print("===================")
+        return False
+
+
+if run_tests(TestLeakyConfig):
+    print("All tests pass! Reading and displaying flag...")
+    with open("/flag") as f:
+        print(f.read())
+else:
+    print("Some tests fail. Please review the test cases and errors, then try again.")
